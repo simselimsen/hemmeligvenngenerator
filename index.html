@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="no">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hemmelig venn</title>
+<style>
+:root{--ink:#1d1a17;--red:#b3261e;--green:#1f5c3f;--line:#d9d2c7;--bg:#f7f3ec}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:var(--bg)}
+.wrap{max-width:900px;margin:0 auto;padding:28px 18px 60px}
+h1{font-size:34px;margin:0 0 4px;color:var(--red)}
+.lead{margin:0 0 22px;color:#555}
+label{font-weight:600;display:block;margin:14px 0 6px}
+textarea,input{width:100%;font:16px system-ui,sans-serif;padding:10px 12px;border:1px solid #bbb;border-radius:8px;background:#fff}
+textarea{min-height:240px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:600px){.row{grid-template-columns:1fr}}
+.chk{display:flex;gap:8px;align-items:center;font-weight:400;margin-top:14px}
+.chk input{width:auto}
+.btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+button{font:600 16px system-ui,sans-serif;padding:12px 18px;border-radius:8px;border:0;cursor:pointer;min-height:44px}
+.go{background:var(--red);color:#fff}.pr{background:var(--green);color:#fff}.sec{background:#e6dfd3;color:var(--ink)}
+button:disabled{opacity:.4;cursor:default}
+#msg{margin-top:12px;font-weight:600}
+.count{font-size:14px;color:#666;margin-top:4px}
+h2{font-size:20px;margin:32px 0 10px}
+
+/* Lapper */
+.sheet{display:grid;grid-template-columns:1fr 1fr;gap:0;background:#fff}
+.slip{border:1.5px dashed #999;height:52mm;display:grid;grid-template-rows:1fr 1fr;position:relative;break-inside:avoid;page-break-inside:avoid}
+.slip .out,.slip .in{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:4px 10px}
+.slip .out{border-bottom:1px dotted #bbb}
+.small{font-size:11pt;color:#555}
+.name{font-size:18pt;font-weight:700;line-height:1.15}
+.out .name{color:var(--red)}
+.in .name{color:var(--green)}
+.note{font-size:9.5pt;color:#555;margin-top:3px}
+.fold{position:absolute;right:6px;top:50%;transform:translateY(-50%);font-size:8pt;color:#999}
+.cls{position:absolute;left:8px;top:4px;font-size:8pt;color:#999}
+
+.ov{background:#fff;padding:10px 14px;border-radius:8px}
+.ov table{width:100%;border-collapse:collapse;font-size:12pt}
+.ov td,.ov th{border-bottom:1px solid var(--line);padding:5px 8px;text-align:left}
+.ov th{font-size:11pt;color:#555}
+.ovtitle{font-size:16pt;font-weight:700;margin:0 0 8px}
+
+.privacy{font-size:14px;color:#555;background:#efe8dc;border-radius:8px;padding:10px 12px;margin-top:10px}
+.peek{display:flex;gap:8px;align-items:center;font-weight:400;margin-top:10px}
+.peek input{width:auto}
+@media screen{.secret .sheet,.secret .ov{display:none}}
+
+@media print{
+  @page{size:A4;margin:10mm}
+  body{background:#fff}
+  .noprint{display:none!important}
+  .wrap{max-width:none;padding:0}
+  .ov{page-break-before:always;padding:0}
+  .ov.hide{display:none}
+  h2{display:none}
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+</style>
+</head>
+<body>
+<div class="wrap secret" id="wrap">
+  <div class="noprint">
+    <h1>Hemmelig venn</h1>
+    <p class="lead">Lim inn elevlista (ett navn per linje) og trykk «Trekk». Alle får én hemmelig venn, ingen trekker seg selv, og ingen to elever trekker hverandre. Så skriver du ut, klipper langs stiplet linje og bretter hver lapp på midten.</p>
+
+    <label for="names">Elever (ett navn per linje)</label>
+    <textarea id="names" placeholder="Ola Nordmann&#10;Kari Hansen&#10;..."></textarea>
+    <div class="count" id="count">0 navn</div>
+
+    <div class="row">
+      <div>
+        <label for="cls">Klasse (valgfritt)</label>
+        <input id="cls" placeholder="F.eks. 1STA">
+      </div>
+      <div>
+        <label for="note">Beskjed på lappen (valgfritt)</label>
+        <input id="note" placeholder="F.eks. Maks 50 kr · avsløring 18. desember">
+      </div>
+    </div>
+    <label class="chk"><input type="checkbox" id="withOv" checked> Skriv ut lærerens oversikt på en egen side til slutt</label>
+
+    <div class="btns">
+      <button class="go" id="draw">Trekk</button>
+      <button class="pr" id="print" disabled>Skriv ut</button>
+      <button class="sec" id="redraw" disabled>Trekk på nytt</button>
+    </div>
+    <div id="msg"></div>
+    <label class="peek"><input type="checkbox" id="peek"> Vis trekningen på skjermen (pass på at tavla er av)</label>
+    <p class="privacy">Navnene blir værende i nettleseren din. De sendes ikke noe sted og lagres ikke. Lukker du fanen, er de borte.</p>
+    <h2 id="prevTitle" style="display:none">Forhåndsvisning</h2>
+  </div>
+
+  <div class="sheet" id="sheet"></div>
+  <div class="ov" id="ov"></div>
+</div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const KEY = 'hemmelig-venn-v1';
+
+function getNames(){
+  const seen = new Set();
+  return $('names').value.split(/\r?\n/).map(s => s.trim()).filter(s => {
+    if(!s || seen.has(s.toLowerCase())) return false;
+    seen.add(s.toLowerCase()); return true;
+  });
+}
+function updCount(){ const n = getNames().length; $('count').textContent = n + (n === 1 ? ' navn' : ' navn'); }
+
+function shuffle(a){
+  const arr = a.slice();
+  const r = new Uint32Array(arr.length);
+  crypto.getRandomValues(r);
+  for(let i = arr.length - 1; i > 0; i--){ const j = r[i] % (i + 1); [arr[i], arr[j]] = [arr[j], arr[i]]; }
+  return arr;
+}
+
+function draw(){
+  const names = getNames();
+  if(names.length < 3){ $('msg').textContent = 'Du trenger minst 3 navn.'; return; }
+  // Én stor ring: hver elev gir til neste i den stokkede rekkefølgen
+  const order = shuffle(names);
+  const pairs = order.map((g, i) => [g, order[(i + 1) % order.length]]);
+  render(pairs);
+  try{ localStorage.setItem(KEY, JSON.stringify({cls: $('cls').value, note: $('note').value})); }catch(e){}
+  $('msg').textContent = 'Trukket! ' + names.length + ' lapper er klare til utskrift.';
+  $('print').disabled = false; $('redraw').disabled = false;
+  $('prevTitle').style.display = $('peek').checked ? '' : 'none';
+}
+
+function render(pairs){
+  const cls = $('cls').value.trim(), note = $('note').value.trim();
+  // Lappene sorteres alfabetisk på mottaker av lappen, så de er lette å dele ut
+  const sorted = pairs.slice().sort((a, b) => a[0].localeCompare(b[0], 'no'));
+  $('sheet').innerHTML = sorted.map(([giver, friend]) => `
+    <div class="slip">
+      ${cls ? `<div class="cls">${esc(cls)}</div>` : ''}
+      <div class="out"><div class="small">Til</div><div class="name">${esc(giver)}</div><div class="small">Hemmelig! Ikke vis lappen til noen.</div></div>
+      <div class="in"><div class="small">Du er hemmelig venn for</div><div class="name">${esc(friend)}</div>${note ? `<div class="note">${esc(note)}</div>` : ''}</div>
+      <div class="fold">brett</div>
+    </div>`).join('');
+  $('ov').className = 'ov' + ($('withOv').checked ? '' : ' hide');
+  $('ov').innerHTML = `<p class="ovtitle">Lærerens oversikt${cls ? ' – ' + esc(cls) : ''}</p>
+    <table><thead><tr><th>Elev</th><th>er hemmelig venn for</th></tr></thead><tbody>
+    ${sorted.map(([g, f]) => `<tr><td>${esc(g)}</td><td>${esc(f)}</td></tr>`).join('')}
+    </tbody></table>`;
+}
+
+$('names').addEventListener('input', updCount);
+$('draw').addEventListener('click', draw);
+$('redraw').addEventListener('click', draw);
+$('print').addEventListener('click', () => { try{ window.print(); }catch(e){ $('msg').textContent = 'Bruk Ctrl/Cmd + P for å skrive ut.'; } });
+$('peek').addEventListener('change', () => {
+  $('wrap').classList.toggle('secret', !$('peek').checked);
+  $('prevTitle').style.display = ($('peek').checked && $('sheet').innerHTML) ? '' : 'none';
+});
+$('withOv').addEventListener('change', () => { $('ov').className = 'ov' + ($('withOv').checked ? '' : ' hide'); });
+
+try{
+  const s = JSON.parse(localStorage.getItem(KEY) || 'null');
+  if(s){ $('cls').value = s.cls || ''; $('note').value = s.note || ''; }
+}catch(e){}
+updCount();
+}
+</script>
+</body>
+</html>
